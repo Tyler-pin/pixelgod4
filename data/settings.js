@@ -21,6 +21,16 @@ window.PG_DATA.parametres = {
   frontieres: true,        /* afficher les frontières des royaumes */
   spritesDetailles: true,  /* sprites détaillés vs points de couleur */
   grille: false,           /* afficher la grille de tiles */
+  /* ---------- Réalisme (tout est désactivable) ---------- */
+  vagues: 1,               /* intensité des vagues et de la mousse (0 = off) */
+  erosion: 1,              /* vitesse d'érosion des pentes (0 = off) */
+  ecoulement: 1,           /* vitesse d'écoulement de l'eau (0 = off) */
+  vent: 1,                 /* force du vent (vagues, pluie) */
+  jourNuit: true,          /* cycle jour/nuit avec lumières des villages */
+  dureeJour: 240,          /* durée d'une journée en pas de simulation */
+  empreintes: true,        /* traces de pas dans le sable */
+  tailleCreatures: 1,      /* taille globale des créatures (0.5 à 5) */
+  qualite: 'moyenne',      /* qualité visuelle : faible / moyenne / elevee */
   /* Événements automatiques : {actif, frequence} copiés depuis events.js */
   evenementsAuto: {},
   /* Modificateurs climatiques temporaires (érés glaciaires, canicules) */

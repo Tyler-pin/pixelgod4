@@ -7,10 +7,8 @@
    ============================================================ */
 window.PG = window.PG || {};
 
-/* Couleur complète d'une tuile : texture + profondeur d'eau + relief.
-   Doit donner EXACTEMENT la même couleur que remplirImageCarte :
-   elle sert aux mises à jour tuile par tuile (flushSales) entre
-   deux remplissages complets. Renvoie [r, g, b]. */
+/* Couleur complète d'une tuile : même formule que remplirImageCarte
+   (eau par profondeur + glace, relief, fertilité). Renvoie [r, g, b]. */
 PG.couleurTileRGB = function (carte, i, x, y) {
   const t = PG.TERRAINS[carte.terrain[i]];
   const alt = carte.altitude, l = carte.l;
@@ -19,16 +17,31 @@ PG.couleurTileRGB = function (carte, i, x, y) {
   const base = (v & 16) ? t.rgb1 : t.rgb2;
   let r = base[0] + d, g = base[1] + d, b = base[2] + d;
   if (t.eau) {
-    /* profondeur : plus c'est bas, plus c'est sombre et bleu */
-    const o = 0.55 + (alt[i] / 255) * 0.6;
-    r *= o; g *= o; b = Math.min(255, b * (o + 0.08));
-  } else if (x > 0 && y > 0) {
-    /* pente : éclairage venant du nord-ouest */
-    const o = ((alt[i - l - 1] - alt[i]) / 255) * 1.8;
-    if (o > -0.28) {
-      const k = o > 0.28 ? 1.28 : 1 + o;
-      r *= k; g *= k; b *= k;
-    } else { r *= 0.72; g *= 0.72; b *= 0.72; }
+    const prof = (carte.eau[i] / 255);
+    const sol = Math.max(0, 1 - prof * 2.4);
+    r = prof < 0.3 ? 120 - prof * 160 : prof < 0.6 ? 72 - (prof - 0.3) * 130 : 42 - (prof - 0.6) * 55;
+    g = prof < 0.3 ? 200 - prof * 260 : prof < 0.6 ? 122 - (prof - 0.3) * 110 : 88 - (prof - 0.6) * 90;
+    b = prof < 0.3 ? 200 - prof * 60 : prof < 0.6 ? 170 - (prof - 0.3) * 70 : 150 - (prof - 0.6) * 100;
+    r = r * (1 - sol * 0.55) + (base[0] + d) * (sol * 0.55);
+    g = g * (1 - sol * 0.55) + (base[1] + d) * (sol * 0.55);
+    b = b * (1 - sol * 0.55) + (base[2] + d) * (sol * 0.55);
+    const froid = 0.18 - carte.temp[i] / 255;
+    if (froid > 0) {
+      const k = Math.min(0.85, froid * 4.5);
+      r = r * (1 - k) + 215 * k; g = g * (1 - k) + 232 * k; b = b * (1 - k) + 245 * k;
+    }
+  } else {
+    if (x > 0 && y > 0) {
+      const o = ((alt[i - l - 1] - alt[i]) / 255) * 1.8;
+      if (o > -0.28) {
+        const k = o > 0.28 ? 1.28 : 1 + o;
+        r *= k; g *= k; b *= k;
+      } else { r *= 0.72; g *= 0.72; b *= 0.72; }
+    }
+    if (t.fertile > 0.3 && carte.fert[i] < 90) {
+      const k = Math.min(0.7, (90 - carte.fert[i]) / 90);
+      r = r * (1 - k) + 178 * k; g = g * (1 - k) + 152 * k; b = b * (1 - k) + 110 * k;
+    }
   }
   return [
     r < 0 ? 0 : r > 255 ? 255 : r,
@@ -104,7 +117,9 @@ PG.Rendu = {
     this.flushClaims(carte);
     const ctx = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
-    ctx.imageSmoothingEnabled = false;
+    /* lissage bilinéaire : le terrain s'affiche en dégradés continus,
+       plus aucun effet « gros pixels » */
+    ctx.imageSmoothingEnabled = true;
     ctx.fillStyle = '#0a0a12';
     ctx.fillRect(0, 0, W, H);
 
@@ -124,6 +139,10 @@ PG.Rendu = {
     }
 
     const t = cam.zoom;
+
+    /* effets de réalisme (désactivables, dépendent de la qualité) */
+    this.dessinerEmpreintes(ctx, m, vx, vy, vw, vh, t);
+    this.dessinerVagues(ctx, m, vx, vy, vw, vh, t);
 
     /* incendies */
     ctx.fillStyle = '#ff9030';
@@ -206,14 +225,108 @@ PG.Rendu = {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(mx - r, my - r, r * 2, r * 2);
     }
+
+    /* cycle jour/nuit : voile sombre + fenêtres et feux des villages */
+    this.dessinerJourNuit(ctx, m, vx, vy, vw, vh, t, W, H);
+  },
+
+  /* ---------- Effets de réalisme ---------- */
+
+  /* Vagues : mousse blanche animée le long des côtes + rides de vent.
+     La liste des tuiles de côte est recalculée en arrière-plan. */
+  dessinerVagues(ctx, m, vx, vy, vw, vh, t) {
+    const R = PG.parametres;
+    if (!R.vagues || R.qualite === 'faible' || t < 1.5) return;
+    const carte = m.carte;
+    const maintenant = performance.now();
+    if (!this._cotes || maintenant - (this._cotesAge || 0) > 3000) {
+      this._cotesAge = maintenant;
+      const cotes = [];
+      const cap = R.qualite === 'elevee' ? 30000 : 12000;
+      const pas = Math.max(1, Math.ceil(carte.l * carte.h / 400000));
+      for (let y = 1; y < carte.h - 1; y += pas) {
+        for (let x = 1; x < carte.l - 1; x += pas) {
+          const i = y * carte.l + x;
+          if (PG.TERRAINS[carte.terrain[i]].eau) continue;
+          const bordEau = PG.TERRAINS[carte.terrain[i - 1]].eau || PG.TERRAINS[carte.terrain[i + 1]].eau ||
+            PG.TERRAINS[carte.terrain[i - carte.l]].eau || PG.TERRAINS[carte.terrain[i + carte.l]].eau;
+          if (bordEau) cotes.push(i);
+          if (cotes.length >= cap) break;
+        }
+        if (cotes.length >= cap) break;
+      }
+      this._cotes = cotes;
+    }
+    const intensite = R.vagues;
+    const vent = (R.vent ?? 1);
+    const phase = maintenant / 1000;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (const i of this._cotes) {
+      const x = i % carte.l, y = (i / carte.l) | 0;
+      if (x < vx - 1 || x > vx + vw + 1 || y < vy - 1 || y > vy + vh + 1) continue;
+      /* la mousse monte et descend sur la plage (oscillation lente) */
+      const v = Math.sin(phase * 1.6 * intensite + i * 0.7) * 0.5 + 0.5;
+      if (v < 0.45) continue;
+      ctx.globalAlpha = 0.25 + v * 0.45 * intensite;
+      const px = (x - vx) * t, py = (y - vy) * t;
+      ctx.fillRect(px, py, Math.max(1.5, t), Math.max(1, t * 0.35));
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  /* Traces de pas dans le sable, qui s'estompent avec le temps */
+  dessinerEmpreintes(ctx, m, vx, vy, vw, vh, t) {
+    if (!PG.parametres.empreintes || !m.empreintes || !m.empreintes.length) return;
+    const carte = m.carte;
+    ctx.fillStyle = 'rgba(60,40,20,0.5)';
+    for (const e of m.empreintes) {
+      const x = e.i % carte.l, y = (e.i / carte.l) | 0;
+      if (x < vx || x > vx + vw || y < vy || y > vy + vh) continue;
+      const age = (m.tick - e.t) / 900;
+      ctx.globalAlpha = 0.45 * (1 - age);
+      ctx.fillRect((x - vx) * t, (y - vy) * t, Math.max(1, t * 0.2), Math.max(1, t * 0.2));
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  /* Voile de nuit bleuté + halos chauds aux villages la nuit */
+  dessinerJourNuit(ctx, m, vx, vy, vw, vh, t, W, H) {
+    const R = PG.parametres;
+    if (!R.jourNuit) return;
+    const heure = PG.heureDuMonde(m);
+    /* nuit maximale autour de 0.75 (minuit), jour clair autour de 0.25 */
+    const nuit = Math.max(0, Math.cos((heure - 0.25) * Math.PI * 2) * 0.5 + 0.5); /* 1 = midi, 0 = minuit */
+    const obscurite = (1 - nuit) * 0.5;
+    if (obscurite > 0.03) {
+      ctx.fillStyle = `rgba(8,12,40,${obscurite.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+      /* lumières des villages : feux et fenêtres */
+      if (R.qualite !== 'faible' && t >= 2) {
+        for (const v of m.villages) {
+          if (v.x < vx - 4 || v.x > vx + vw + 4 || v.y < vy - 4 || v.y > vy + vh + 4) continue;
+          const px = (v.x - vx) * t, py = (v.y - vy) * t;
+          const halo = Math.max(6, t * 3) * (0.9 + Math.sin(performance.now() / 400 + v.id) * 0.08);
+          const grd = ctx.createRadialGradient(px, py, 1, px, py, halo);
+          grd.addColorStop(0, `rgba(255,190,90,${(0.5 * obscurite / 0.5).toFixed(2)})`);
+          grd.addColorStop(1, 'rgba(255,190,90,0)');
+          ctx.fillStyle = grd;
+          ctx.fillRect(px - halo, py - halo, halo * 2, halo * 2);
+        }
+      }
+    }
   }
 };
 
-/* Remplit une ImageData avec toutes les tuiles (texture, ombrage du
-   relief, profondeur d'eau) — boucle optimisée sans allocation. */
+/* Remplit une ImageData avec toutes les tuiles — boucle optimisée
+   sans allocation. Couleurs réalistes :
+   - eau : dégradé par profondeur (turquoise → bleu profond → noir),
+     le fond marin transparaît dans l'eau claire, glace si froid ;
+   - terre : relief ombré (lumière du nord-ouest) + sol mort/pauvre
+     délavé selon la fertilité réelle de la tuile. */
 PG.remplirImageCarte = function (carte, img) {
   const data = img.data, T = PG.TERRAINS;
   const ter = carte.terrain, alt = carte.altitude, l = carte.l, h = carte.h;
+  const eau = carte.eau, fert = carte.fert, temp = carte.temp;
   for (let y = 0; y < h; y++) {
     const ligne = y * l;
     for (let x = 0; x < l; x++) {
@@ -224,16 +337,37 @@ PG.remplirImageCarte = function (carte, img) {
       const d = ((v & 15) - 8) * 2.2;
       let r = base[0] + d, g = base[1] + d, b = base[2] + d;
       if (t.eau) {
-        /* profondeur : plus c'est bas, plus c'est sombre et bleu */
-        const o = 0.55 + (alt[i] / 255) * 0.6;
-        r *= o; g *= o; b = Math.min(255, b * (o + 0.08));
-      } else if (x > 0 && y > 0) {
+        /* profondeur (0..1) : mélange turquoise → bleu → noir */
+        const prof = (eau[i] / 255);
+        const sol = Math.max(0, 1 - prof * 2.4); /* fond visible en eau claire */
+        /* palette de profondeur : 4 paliers interpolés */
+        r = prof < 0.3 ? 120 - prof * 160 : prof < 0.6 ? 72 - (prof - 0.3) * 130 : 42 - (prof - 0.6) * 55;
+        g = prof < 0.3 ? 200 - prof * 260 : prof < 0.6 ? 122 - (prof - 0.3) * 110 : 88 - (prof - 0.6) * 90;
+        b = prof < 0.3 ? 200 - prof * 60 : prof < 0.6 ? 170 - (prof - 0.3) * 70 : 150 - (prof - 0.6) * 100;
+        /* le fond marin transparaît dans l'eau claire */
+        r = r * (1 - sol * 0.55) + (base[0] + d) * (sol * 0.55);
+        g = g * (1 - sol * 0.55) + (base[1] + d) * (sol * 0.55);
+        b = b * (1 - sol * 0.55) + (base[2] + d) * (sol * 0.55);
+        /* gel : froid → glace claire bleutée */
+        const froid = 0.18 - temp[i] / 255;
+        if (froid > 0) {
+          const k = Math.min(0.85, froid * 4.5);
+          r = r * (1 - k) + 215 * k; g = g * (1 - k) + 232 * k; b = b * (1 - k) + 245 * k;
+        }
+      } else {
         /* pente : éclairage venant du nord-ouest */
-        const o = ((alt[i - l - 1] - alt[i]) / 255) * 1.8;
-        if (o > -0.28) {
-          const k = o > 0.28 ? 1.28 : 1 + o;
-          r *= k; g *= k; b *= k;
-        } else { r *= 0.72; g *= 0.72; b *= 0.72; }
+        if (x > 0 && y > 0) {
+          const o = ((alt[i - l - 1] - alt[i]) / 255) * 1.8;
+          if (o > -0.28) {
+            const k = o > 0.28 ? 1.28 : 1 + o;
+            r *= k; g *= k; b *= k;
+          } else { r *= 0.72; g *= 0.72; b *= 0.72; }
+        }
+        /* sol mort (fertilité réelle basse) : terre craquelée délavée */
+        if (t.fertile > 0.3 && fert[i] < 90) {
+          const k = Math.min(0.7, (90 - fert[i]) / 90);
+          r = r * (1 - k) + 178 * k; g = g * (1 - k) + 152 * k; b = b * (1 - k) + 110 * k;
+        }
       }
       const j = i * 4;
       data[j] = r < 0 ? 0 : r > 255 ? 255 : r;

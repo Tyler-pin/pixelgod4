@@ -288,6 +288,7 @@ PG.ouvrirFicheCreation = function (esp, carteCliquee) {
   PG.champNombre(corps, 'Défense', st.def ?? esp.def, v => { valeurs.def = v; });
   PG.champNombre(corps, 'Vitesse (tuiles/s)', st.vit ?? esp.vit, v => { valeurs.vit = Math.max(0, v); }, 0.1);
   PG.champNombre(corps, 'Fertilité (0 à 1)', st.fert ?? esp.fert, v => { valeurs.fert = PG.clamp(v, 0, 1); }, 0.05);
+  PG.champNombre(corps, 'Taille (×) — géants ou pygmées', st.taille ?? 1, v => { valeurs.taille = PG.clamp(v, 0.2, 20); }, 0.1);
 
   /* arme de départ */
   const lArme = document.createElement('label');
@@ -473,6 +474,7 @@ PG.appliquerOutil = function (x, y, alt) {
         const c = PG.creerCreature(m, esp, px ? px.x : spot.x, px ? px.y : spot.y, {
           arme: st.arme ?? null,
           pv: st.pv, atk: st.atk, def: st.def, vit: st.vit, fert: st.fert,
+          taille: st.taille && st.taille !== 1 ? st.taille : undefined,
           sexe: st.sexe && st.sexe !== 'alea' ? st.sexe : undefined,
           nom: st.nom && PG.quantite === 1 ? st.nom : (st.nom ? st.nom + ' ' + (i + 1) : undefined)
         });

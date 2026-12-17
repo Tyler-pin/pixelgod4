@@ -15,9 +15,12 @@ PG.CarteTuiles = class {
     this.altitude = new Uint8Array(l * h);
     this.temp = new Uint8Array(l * h);
     this.humid = new Uint8Array(l * h);
+    this.eau = new Uint8Array(l * h);   /* hauteur d'eau (0 = sec, 255 = très profond) */
+    this.fert = new Uint8Array(l * h);  /* fertilité réelle du sol (évolue) */
     this.claims = new Uint16Array(l * h); /* id royaume + 1 */
     this.sales = new Set(); /* index des tiles à redessiner */
     this.claimsChange = false; /* frontières à recharger */
+    this.niveauMer = 0.42;     /* niveau de la mer (0..1), posé par la génération */
   }
   idx(x, y) { return y * this.l + x; }
   dans(x, y) { return x >= 0 && y >= 0 && x < this.l && y < this.h; }
@@ -82,6 +85,8 @@ PG.Monde = class {
     this.historiquePop = []; /* échantillonné pour les graphiques */
     this.tempModif = 0;      /* ère glaciaire / canicule en cours */
     this.tempReste = 0;      /* pas restants du modificateur */
+    this.sablesMouvants = new Set(); /* tuiles de sables mouvants (déserts) */
+    this.empreintes = [];    /* traces de pas {i, t} sur le sable, s'effacent */
   }
   annee() { return this.anneeDepart + Math.floor(this.tick / this.ticksParAn); }
   nouvelleId() { return this.prochainId++; }
@@ -107,6 +112,8 @@ PG.Monde = class {
 
     PG.propagerBiomes(m);
     PG.pasFeu(m);
+    /* Physique du terrain : eau qui coule, érosion, sable, fertilité… */
+    if (PG.Physique) PG.Physique.pas(m);
 
     /* Créatures (itération inversée pour permettre les retraits) */
     for (let i = m.creatures.length - 1; i >= 0; i--) {

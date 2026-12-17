@@ -34,12 +34,16 @@ PG.serialiserMonde = function (m) {
   const carte = m.carte;
   const creatures = m.creatures.map(c => [c.id, c.esp, +c.x.toFixed(2), +c.y.toFixed(2), c.pv | 0, c.pvMax | 0,
     c.atk, c.def, +c.vit.toFixed(2), +c.fert.toFixed(2), +c.age.toFixed(2), c.sexe, c.nom, c.xp | 0,
-    c.niveau, c.arme || '', c.traits.join(','), c.royaume, c.village, c.hero ? 1 : 0, c.malade ? 1 : 0, c.fige ? 1 : 0]);
+    c.niveau, c.arme || '', c.traits.join(','), c.royaume, c.village, c.hero ? 1 : 0, c.malade ? 1 : 0, c.fige ? 1 : 0,
+    c.taillePerso ?? 1]);
   return {
-    version: 1, graine: carte.graine, l: carte.l, h: carte.h,
+    version: 2, graine: carte.graine, l: carte.l, h: carte.h,
     tick: m.tick, anneeDepart: m.anneeDepart,
+    niveauMer: carte.niveauMer,
     terrain: PG.rleEncoder(carte.terrain), claims: PG.rleEncoder(carte.claims),
     altitude: PG.rleEncoder(carte.altitude), tempC: PG.rleEncoder(carte.temp), humidC: PG.rleEncoder(carte.humid),
+    eauC: PG.rleEncoder(carte.eau), fertC: PG.rleEncoder(carte.fert),
+    sablesMouvants: carte.sablesMouvants ? [...carte.sablesMouvants] : [],
     creatures,
     villages: m.villages.map(v => ({ id: v.id, royaume: v.royaume, x: v.x, y: v.y, nom: v.nom,
       niveau: v.niveau, batiments: v.batiments, rayon: v.rayon, hp: v.hp, ressources: v.ressources })),
@@ -61,6 +65,15 @@ PG.deserialiserMonde = function (s) {
   m.carte.altitude = PG.rleDecoder(s.altitude, taille);
   m.carte.temp = PG.rleDecoder(s.tempC, taille);
   m.carte.humid = PG.rleDecoder(s.humidC, taille);
+  /* eau et fertilité : v2 ; si absent (v1), recalcul depuis le terrain */
+  if (s.eauC) m.carte.eau = PG.rleDecoder(s.eauC, taille);
+  else for (let i = 0; i < taille; i++)
+    if (PG.TERRAINS[m.carte.terrain[i]].eau) m.carte.eau[i] = 200;
+  if (s.fertC) m.carte.fert = PG.rleDecoder(s.fertC, taille);
+  else for (let i = 0; i < taille; i++)
+    m.carte.fert[i] = Math.round(PG.TERRAINS[m.carte.terrain[i]].fertile * 255);
+  m.carte.niveauMer = s.niveauMer ?? 0.42;
+  m.carte.sablesMouvants = new Set(s.sablesMouvants || []);
   m.tick = s.tick; m.anneeDepart = s.anneeDepart; m.eres = s.eres;
   m.ereActuelle = s.ereActuelle; m.stats = s.stats; m.prochainId = s.prochainId;
   m.tempModif = s.tempModif; m.tempReste = s.tempReste;
@@ -69,12 +82,13 @@ PG.deserialiserMonde = function (s) {
   m.royaumes = s.royaumes.map(r => ({ ...r, guerres: [...r.guerres], alliances: [...r.alliances] }));
   for (const t of s.creatures) {
     const [id, esp, x, y, pv, pvMax, atk, def, vit, fert, age, sexe, nom, xp, niveau,
-      arme, traits, royaume, village, hero, malade, fige] = t;
+      arme, traits, royaume, village, hero, malade, fige, taillePerso] = t;
     if (!PG.especeParId(esp)) continue; /* espèce inconnue (données modifiées) */
     m.creatures.push({ id, esp, x, y, pv, pvMax, atk, def, vit, fert, age, sexe, nom, xp, niveau,
       arme: arme || null, traits: traits ? traits.split(',') : [], royaume, village,
       etat: 'errance', cible: null, cx: 0, cy: 0, cooldown: 0,
-      fige: !!fige, hero: !!hero, malade: !!malade, reserve: 1, villageAssaut: -1 });
+      fige: !!fige, hero: !!hero, malade: !!malade, reserve: 1, villageAssaut: -1,
+      taillePerso: taillePerso ?? 1 });
   }
   if (s.parametres) Object.assign(PG.parametres, s.parametres);
   /* pas besoin de marquer 1M de tuiles sales : le moteur redessine

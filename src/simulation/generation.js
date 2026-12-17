@@ -45,6 +45,7 @@ PG.genererMonde = function (opts) {
   const carte = new PG.CarteTuiles(largeur, hauteur);
   const rng = new PG.Alea(graine);
   carte.graine = graine;
+  carte.niveauMer = mer;
 
   const fElev = PG.creerFbm(rng.int(0, 1e9), 5, 32);
   const fTemp = PG.creerFbm(rng.int(0, 1e9), 3, 16);
@@ -72,7 +73,26 @@ PG.genererMonde = function (opts) {
       carte.altitude[i] = Math.round(e * 255);
       carte.temp[i] = Math.round(t * 255);
       carte.humid[i] = Math.round(h * 255);
+      /* eau : profondeur initiale (océan profond → lac peu profond) */
+      if (PG.TERRAINS[terrain].eau) {
+        const prof = terrain === PG.T.ocean ? 1
+          : PG.clamp((mer - e) / 0.22 + 0.25, 0.25, 0.9);
+        carte.eau[i] = Math.round(prof * 255);
+      }
+      /* fertilité initiale selon le terrain */
+      carte.fert[i] = Math.round(PG.TERRAINS[terrain].fertile * 255);
     }
+  }
+
+  /* Sables mouvants : rares poches de 3-5 tuiles dans les déserts */
+  carte.sablesMouvants = new Set();
+  const nbPoches = Math.max(4, ((largeur * hauteur) / 30000) | 0);
+  for (let n = 0; n < nbPoches * 6 && carte.sablesMouvants.size < nbPoches; n++) {
+    const sx = rng.int(2, largeur - 3), sy = rng.int(2, hauteur - 3);
+    if (carte.terrain[sy * largeur + sx] !== PG.T.desert) continue;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        if (PG.rng.chance(0.7)) carte.sablesMouvants.add((sy + dy) * largeur + (sx + dx));
   }
 
   /* Volcans d'origine : quelques sommets deviennent volcans avec lave */

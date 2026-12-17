@@ -35,6 +35,14 @@ PG.creerCreature = function (monde, especeId, x, y, opts = {}) {
     etat: 'errance', cible: null, cx: 0, cy: 0, /* destination */
     cooldown: 0, fige: false, hero: false, malade: false, reserve: 1
   };
+  /* taille individuelle (géants, pygmées) : stats proportionnelles */
+  if (opts.taille && opts.taille !== 1) {
+    const t = PG.clamp(opts.taille, 0.2, 20);
+    c.taillePerso = t;
+    c.pv = c.pvMax = Math.max(1, Math.round((opts.pv ?? esp.pv) * Math.pow(t, 1.5)));
+    c.atk = Math.max(1, Math.round((opts.atk ?? esp.atk) * t));
+    c.vit = +((opts.vit ?? esp.vit) / Math.sqrt(t)).toFixed(2);
+  }
   monde.creatures.push(c);
   return c;
 };
@@ -132,7 +140,12 @@ PG.trouverEnnemi = function (monde, c, rayon) {
 PG.tileMarchable = function (monde, x, y) {
   const carte = monde.carte;
   if (!carte.dans(x, y)) return false;
-  return PG.TERRAINS[carte.terrain[carte.idx(x, y)]].marchable;
+  const i = carte.idx(x, y);
+  const def = PG.TERRAINS[carte.terrain[i]];
+  if (def.marchable) return true;
+  /* eau gelée par le froid : la glace est marchable */
+  if (def.eau && (carte.temp[i] / 255 + (monde.tempModif * 0.5)) < 0.18) return true;
+  return false;
 };
 
 /* Déplacement avec évitement basique de l'eau pour les terrestres */

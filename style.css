@@ -29,8 +29,9 @@ html, body {
   font-size: 14px;
 }
 
-/* Toutes les icônes dessinées restent en pixels nets */
-img.ico-img, canvas {
+/* Les petites icônes d'interface restent nettes ; le monde, lui,
+   est rendu lissé (plus aucun effet « gros pixels ») */
+img.ico-img {
   image-rendering: pixelated;
 }
 

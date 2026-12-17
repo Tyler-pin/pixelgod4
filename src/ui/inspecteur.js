@@ -103,6 +103,26 @@ PG.inspecterCreature = function (c) {
   PG.champNombre(corps, 'Vitesse', c.vit, v => { c.vit = v; }, 0.1);
   PG.champNombre(corps, 'Fertilité', c.fert, v => { c.fert = PG.clamp(v, 0, 1); }, 0.05);
 
+  /* Taille de l'individu (géant ↔ pygmée) : stats proportionnelles */
+  const tailleActuelle = c.taillePerso ?? 1;
+  const lTaille = document.createElement('label');
+  lTaille.className = 'champ';
+  lTaille.innerHTML = `<span>Taille (×) : <b id="val-taille-perso">${tailleActuelle.toFixed(1)}</b></span>`;
+  const inpT = document.createElement('input');
+  inpT.type = 'range'; inpT.min = 0.2; inpT.max = 10; inpT.step = 0.1; inpT.value = tailleActuelle;
+  inpT.oninput = () => {
+    const nv = PG.clamp(+inpT.value, 0.2, 10);
+    lTaille.querySelector('b').textContent = nv.toFixed(1);
+    const ratio = nv / (c.taillePerso || 1);
+    c.pvMax = Math.max(1, Math.round(c.pvMax * Math.pow(ratio, 1.5)));
+    c.pv = Math.min(c.pvMax, Math.max(1, Math.round(c.pv * Math.pow(ratio, 1.5))));
+    c.atk = Math.max(1, Math.round(c.atk * ratio));
+    c.vit = +(c.vit / Math.sqrt(ratio)).toFixed(2);
+    c.taillePerso = nv;
+  };
+  lTaille.appendChild(inpT);
+  corps.appendChild(lTaille);
+
   /* Actions divines sur l'individu */
   const gr = document.createElement('div');
   gr.className = 'grille-actions';

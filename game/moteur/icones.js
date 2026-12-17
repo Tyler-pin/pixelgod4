@@ -424,18 +424,24 @@ PG.imgDepuisURL = function (url, taille, alt = '') {
   return img;
 };
 
-/* Icône d'une espèce : le sprite pixel de la créature, agrandi. */
+/* Icône d'une espèce : la créature dessinée en formes lisses
+   (même moteur que dans le monde), posée et statique. */
 PG.iconeEspeceURL = function (especeId, taille = 30) {
   const cle = 'esp:' + especeId + '@' + taille;
   if (PG._cacheIcones.has(cle)) return PG._cacheIcones.get(cle);
-  const sprite = PG.spriteEspece(especeId);
+  const esp = PG.especeParId(especeId);
   const cv = document.createElement('canvas');
   cv.width = taille; cv.height = taille;
   const g = cv.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  const ech = Math.min(taille / sprite.width, taille / sprite.height) * 0.9;
-  const l = sprite.width * ech, h = sprite.height * ech;
-  g.drawImage(sprite, (taille - l) / 2, (taille - h) / 2, l, h);
+  if (esp && PG.dessinerCorpsCreature) {
+    g.imageSmoothingEnabled = true;
+    PG.dessinerCorpsCreature(g, esp, taille / 2, taille * 0.94, taille * 0.82, {
+      phase: 0, peau: esp.couleur,
+      vetement: PG._assombri ? PG._assombri(esp.couleur, 0.8) : esp.detail,
+      cheveux: esp.detail,
+      arme: esp.type === 'civilise' ? 'epee' : null
+    });
+  }
   const url = cv.toDataURL();
   PG._cacheIcones.set(cle, url);
   return url;

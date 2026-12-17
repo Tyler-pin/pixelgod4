@@ -51,6 +51,50 @@ PG.ouvrirParametres = function () {
   bascule('Sprites détaillés', 'spritesDetailles');
   bascule('Grille de tuiles', 'grille');
 
+  /* ---------- Réalisme ---------- */
+  corps.insertAdjacentHTML('beforeend', '<h3>Réalisme</h3>');
+  /* presets : un clic configure tout le groupe */
+  const presets = {
+    'Style d\u2019origine': { vagues: 0, erosion: 0, ecoulement: 0, vent: 0, jourNuit: false, empreintes: false, tailleCreatures: 1, qualite: 'faible' },
+    'Réaliste': { vagues: 1, erosion: 1, ecoulement: 1, vent: 1, jourNuit: true, dureeJour: 240, empreintes: true, tailleCreatures: 1, qualite: 'moyenne' },
+    'Ultra réaliste': { vagues: 2, erosion: 3, ecoulement: 2, vent: 2, jourNuit: true, dureeJour: 120, empreintes: true, tailleCreatures: 1, qualite: 'elevee' }
+  };
+  const grP = document.createElement('div');
+  grP.className = 'grille-actions';
+  for (const [nom, vals] of Object.entries(presets)) {
+    PG.boutonAction(grP, nom, () => {
+      Object.assign(P, vals);
+      if (vals.qualite) P.qualite = vals.qualite;
+      PG.ouvrirParametres(); /* rouvre pour rafraîchir tous les champs */
+      PG.notifier('Preset « ' + nom + ' » appliqué.');
+    }, 'or');
+  }
+  corps.appendChild(grP);
+  const select = (label, cle, options) => {
+    const l = document.createElement('label');
+    l.className = 'champ';
+    l.innerHTML = `<span>${label}</span>`;
+    const s = document.createElement('select');
+    for (const [v, n] of options) {
+      const op = document.createElement('option');
+      op.value = v; op.textContent = n;
+      s.appendChild(op);
+    }
+    s.value = P[cle];
+    s.onchange = () => { P[cle] = s.value; };
+    l.appendChild(s);
+    corps.appendChild(l);
+  };
+  select('Qualité visuelle', 'qualite', [['faible', 'Faible (plus rapide)'], ['moyenne', 'Moyenne'], ['elevee', 'Élevée (plus d\u2019effets)']]);
+  slider('Vagues et mousse', 'vagues', 0, 2, 0.5);
+  slider('Érosion des pentes', 'erosion', 0, 3, 0.5);
+  slider('Écoulement de l\u2019eau', 'ecoulement', 0, 3, 0.5);
+  slider('Force du vent', 'vent', 0, 2, 0.5);
+  slider('Durée du jour (pas)', 'dureeJour', 60, 600, 20);
+  slider('Taille globale des créatures (×)', 'tailleCreatures', 0.5, 5, 0.1);
+  bascule('Cycle jour/nuit', 'jourNuit');
+  bascule('Traces de pas dans le sable', 'empreintes');
+
   corps.insertAdjacentHTML('beforeend', '<h3>Événements automatiques</h3>');
   for (const def of PG.DATA.evenements) {
     const conf = P.evenementsAuto[def.id] || (P.evenementsAuto[def.id] = { actif: def.actif, frequence: def.frequence });

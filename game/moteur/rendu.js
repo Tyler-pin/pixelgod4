@@ -7,6 +7,36 @@
    ============================================================ */
 window.PG = window.PG || {};
 
+/* Couleur complète d'une tuile : texture + profondeur d'eau + relief.
+   Doit donner EXACTEMENT la même couleur que remplirImageCarte :
+   elle sert aux mises à jour tuile par tuile (flushSales) entre
+   deux remplissages complets. Renvoie [r, g, b]. */
+PG.couleurTileRGB = function (carte, i, x, y) {
+  const t = PG.TERRAINS[carte.terrain[i]];
+  const alt = carte.altitude, l = carte.l;
+  const v = ((x * 73856093) ^ (y * 19349663)) & 0xffff;
+  const d = ((v & 15) - 8) * 2.2;
+  const base = (v & 16) ? t.rgb1 : t.rgb2;
+  let r = base[0] + d, g = base[1] + d, b = base[2] + d;
+  if (t.eau) {
+    /* profondeur : plus c'est bas, plus c'est sombre et bleu */
+    const o = 0.55 + (alt[i] / 255) * 0.6;
+    r *= o; g *= o; b = Math.min(255, b * (o + 0.08));
+  } else if (x > 0 && y > 0) {
+    /* pente : éclairage venant du nord-ouest */
+    const o = ((alt[i - l - 1] - alt[i]) / 255) * 1.8;
+    if (o > -0.28) {
+      const k = o > 0.28 ? 1.28 : 1 + o;
+      r *= k; g *= k; b *= k;
+    } else { r *= 0.72; g *= 0.72; b *= 0.72; }
+  }
+  return [
+    r < 0 ? 0 : r > 255 ? 255 : r,
+    g < 0 ? 0 : g > 255 ? 255 : g,
+    b < 0 ? 0 : b > 255 ? 255 : b
+  ];
+};
+
 PG.Rendu = {
   init(canvas) {
     this.canvas = canvas;

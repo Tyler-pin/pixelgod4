@@ -25,12 +25,20 @@ PG.Globe = {
 
   basculer() {
     this.actif = !this.actif;
+    /* met à jour le libellé et l'icône sans détruire la structure du bouton */
     const btn = document.getElementById('btn-globe');
     if (btn) {
       btn.classList.toggle('actif', this.actif);
-      btn.textContent = this.actif ? '🗺️ Plan' : '🌍 Globe';
+      const txt = btn.querySelector('.txt');
+      if (txt) txt.textContent = this.actif ? 'Plan' : 'Globe';
+      const img = btn.querySelector('img.ico-img');
+      if (img) {
+        img.src = PG.iconeURL(this.actif ? 'carte' : 'monde', 16);
+        img.alt = this.actif ? 'Plan' : 'Globe';
+      }
     }
-    document.getElementById('minimap').style.display = this.actif ? 'none' : '';
+    const mini = document.getElementById('minimap');
+    if (mini) mini.style.display = this.actif ? 'none' : '';
     PG.notifier(this.actif
       ? 'Mode Globe : glissez pour tourner, molette pour zoomer.'
       : 'Mode Plan : vue à plat précise.');

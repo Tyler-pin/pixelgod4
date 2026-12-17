@@ -58,6 +58,14 @@ PG.TERRAIN_PAR_ID = {};
 PG.TERRAINS.forEach((t, i) => { t.index = i; PG.TERRAIN_PAR_ID[t.id] = i; });
 PG.T = PG.TERRAIN_PAR_ID; /* raccourci : PG.T.plaine, PG.T.lave, ... */
 
+/* Pré-calcul des couleurs en composantes RGB : le moteur de rendu
+   les utilise pour peindre les tuiles sans re-analyser l'hex à
+   chaque frame (indispensable aux mondes 1024² et plus). */
+PG.TERRAINS.forEach(t => {
+  t.rgb1 = [parseInt(t.c1.slice(1, 3), 16), parseInt(t.c1.slice(3, 5), 16), parseInt(t.c1.slice(5, 7), 16)];
+  t.rgb2 = [parseInt(t.c2.slice(1, 3), 16), parseInt(t.c2.slice(3, 5), 16), parseInt(t.c2.slice(5, 7), 16)];
+});
+
 /* Terrain de feu virtuel (incendie, superposé à un terrain brûlé) */
 PG.ID_FEU = 255;
 

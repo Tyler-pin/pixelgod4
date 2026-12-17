@@ -375,7 +375,14 @@ PG.ICONES = {
     'abbbbaaa',
     'aabbaabb',
     'aaaabbba',
-    '.aaaaaa.'] }
+    '.aaaaaa.'] },
+  carte: { pal: { c: '#c8a870', b: '#4a9ad8', d: '#58a860' }, g: [
+    'cccccccc',
+    'cbbddbbc',
+    'cbbbddbc',
+    'cbbddbbc',
+    'ccbddbcc',
+    'cccccccc'] }
 };
 
 /* Cache des icônes : clé → data-URL (réutilisable dans des <img>) */
